@@ -1,0 +1,1 @@
+ALTER TABLE settings ADD COLUMN google_connected INTEGER NOT NULL DEFAULT 0;

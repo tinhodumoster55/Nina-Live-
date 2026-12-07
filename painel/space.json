@@ -1,0 +1,9 @@
+{
+  "description": "A virtual presenter control panel for NINA LIVE, a 3D female live-stream host with chat, voice and live controls.",
+  "entry": "client/dist/index.html",
+  "managedCronJobs": [],
+  "name": "NINA LIVE — Painel da Apresentadora",
+  "platformVersion": 31,
+  "runtime": "typescript",
+  "slug": "nina-live-painel-da-apresentadora"
+}

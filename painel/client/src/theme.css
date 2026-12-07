@@ -1,0 +1,116 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Rajdhani:wght@500;600;700&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+  --font-display: "Orbitron", "Rajdhani", sans-serif;
+  --font-sans: "Rajdhani", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0d0618;
+  --surface: #1b1030;
+  --surface-2: #241543;
+  --text: #f3efff;
+  --dim: #b9a8d9;
+  --border: #3b2563;
+  --accent: #a855f7;
+  --accent-2: #e879f9;
+  --cyan: #22d3ee;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+  }
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}
+
+/* ---- Nina stage animation ---- */
+@keyframes nina-breathe {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.018) translateY(-5px); }
+}
+@keyframes nina-sway {
+  0%, 100% { transform: rotate(-0.7deg); }
+  50% { transform: rotate(0.7deg); }
+}
+@keyframes mouth-talk {
+  from { transform: scaleY(0.9); }
+  to { transform: scaleY(1.12); }
+}
+@keyframes eq-bounce {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+@keyframes live-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(232, 121, 249, 0.5), 0 0 34px rgba(168, 85, 247, 0.4); }
+  50% { box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.5), 0 0 48px rgba(168, 85, 247, 0.65); }
+}
+
+.nina-sway {
+  animation: nina-sway 7s ease-in-out infinite;
+  transform-origin: 50% 88%;
+}
+.nina-breathe {
+  animation: nina-breathe 4.6s ease-in-out infinite;
+}
+.nina-mouth {
+  transform-origin: 51.8% 54.3%;
+  animation: mouth-talk 0.18s ease-in-out infinite alternate;
+}
+.nina-eyes {
+  /* Transition timing is set inline on each lid: a real blink is
+     asymmetric (~100ms closing, ~190ms opening), so the duration and
+     easing depend on the direction of the current `blinking` state. */
+  will-change: opacity, transform;
+}
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq-bounce 0.5s ease-in-out infinite;
+}
+.live-dot {
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+.stage-live {
+  animation: glow-pulse 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nina-sway, .nina-breathe, .nina-mouth, .eq-bar, .stage-live, .live-dot {
+    animation: none;
+  }
+}

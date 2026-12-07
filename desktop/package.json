@@ -1,0 +1,65 @@
+{
+  "author": "NINA LIVE",
+  "build": {
+    "appId": "br.ninalive.app",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "start.html",
+      "assets/**",
+      "build/icon.png",
+      "package.json",
+      "build/icon.ico",
+      "build/icon.icns"
+    ],
+    "icon": "build/icon.png",
+    "linux": {
+      "category": "AudioVideo",
+      "icon": "build/icon.png",
+      "target": [
+        "AppImage"
+      ]
+    },
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "icon": "build/icon.icns",
+      "target": [
+        "dmg"
+      ]
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "shortcutName": "NINA LIVE"
+    },
+    "productName": "NINA LIVE",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis"
+      ]
+    }
+  },
+  "description": "NINA LIVE — aplicativo de computador da apresentadora virtual Nina Live: instala no PC, abre em janela própria, sem navegador.",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "name": "nina-live-desktop",
+  "private": true,
+  "scripts": {
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "start": "electron ."
+  },
+  "version": "1.0.0"
+}

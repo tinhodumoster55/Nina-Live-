@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NINA LIVE — Aplicativo</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #0d0618;
+        color: #f3efff;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        width: 100%;
+        max-width: 430px;
+        background: #1b1030;
+        border: 1px solid #3b2563;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 0 44px rgba(168, 85, 247, 0.35);
+      }
+      .card img {
+        display: block;
+        width: 168px;
+        height: 168px;
+        object-fit: cover;
+        border-radius: 36px;
+        margin: 26px auto 0;
+        box-shadow: 0 0 30px rgba(168, 85, 247, 0.55);
+      }
+      .body { padding: 20px 22px 24px; }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+        letter-spacing: 2px;
+      }
+      h1 .live { color: #e879f9; }
+      p { color: #b9a8d9; line-height: 1.45; margin: 6px 0 14px; }
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: #b9a8d9;
+        margin-bottom: 6px;
+      }
+      input {
+        width: 100%;
+        padding: 11px 12px;
+        border-radius: 9px;
+        border: 1px solid #3b2563;
+        background: #241543;
+        color: #f3efff;
+        font-size: 15px;
+      }
+      input:focus { outline: 2px solid #a855f7; }
+      button {
+        width: 100%;
+        margin-top: 12px;
+        padding: 12px;
+        border: 0;
+        border-radius: 9px;
+        background: #a855f7;
+        color: #fff;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:hover { background: #9333ea; }
+      .erro { color: #f87171; font-weight: 600; min-height: 20px; margin-top: 10px; }
+      .dica { font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img src="assets/nina-live-icon.jpg" alt="Ícone oficial do aplicativo NINA LIVE: a personagem Nina Live em roxo e azul neon" />
+      <div class="body">
+        <h1>NINA <span class="live">LIVE</span></h1>
+        <p>
+          Bem-vindo ao aplicativo da Nina! Para começar, cole aqui o endereço
+          do painel da Nina Live. O aplicativo guarda o endereço e, da próxima
+          vez, abre direto no painel.
+        </p>
+        <form id="form">
+          <label for="url">Endereço do painel</label>
+          <input
+            id="url"
+            type="url"
+            placeholder="https://…"
+            autocomplete="off"
+            required
+          />
+          <button type="submit">Abrir o painel da Nina</button>
+          <p class="erro" id="erro"></p>
+        </form>
+        <p class="dica">
+          Depois de abrir, dá para trocar o endereço quando quiser no menu
+          <strong>Painel → Trocar endereço do painel</strong>.
+        </p>
+      </div>
+    </main>
+    <script>
+      const form = document.getElementById("form");
+      const input = document.getElementById("url");
+      const erro = document.getElementById("erro");
+      if (window.ninaDesktop) {
+        window.ninaDesktop.getPanelUrl().then((saved) => {
+          if (saved) input.value = saved;
+        });
+      }
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        erro.textContent = "";
+        const url = input.value.trim();
+        if (!/^https?:\/\//i.test(url)) {
+          erro.textContent = "Cole um endereço válido, começando com https://";
+          return;
+        }
+        if (!window.ninaDesktop) {
+          erro.textContent =
+            "Esta tela faz parte do aplicativo instalado da Nina Live.";
+          return;
+        }
+        const res = await window.ninaDesktop.savePanelUrl(url);
+        if (!res || !res.ok) {
+          erro.textContent = "Não consegui salvar esse endereço. Confira e tente de novo.";
+        }
+      });
+    </script>
+  </body>
+</html>
