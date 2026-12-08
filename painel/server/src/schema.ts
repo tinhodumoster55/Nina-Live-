@@ -18,8 +18,13 @@ export const settings = sqliteTable("settings", {
   greeting: text("greeting").notNull().default(""),
   instructions: text("instructions").notNull().default(""),
   voiceName: text("voice_name").notNull().default(""),
-  voiceRate: real("voice_rate").notNull().default(1),
-  voicePitch: real("voice_pitch").notNull().default(1.1),
+  voiceGender: text("voice_gender", { enum: ["feminina", "masculina"] })
+    .notNull()
+    .default("feminina"),
+  femaleVoiceName: text("female_voice_name").notNull().default("Nina"),
+  maleVoiceName: text("male_voice_name").notNull().default("Theo"),
+  voiceRate: real("voice_rate").notNull().default(0.95),
+  voicePitch: real("voice_pitch").notNull().default(1),
   youtubeConnected: integer("youtube_connected", { mode: "boolean" })
     .notNull()
     .default(false),

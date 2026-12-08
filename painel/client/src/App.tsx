@@ -98,13 +98,91 @@ function formatClock(totalSeconds: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-function pickPtFemale(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+type VoiceGender = "feminina" | "masculina";
+
+/* Natural, smooth delivery presets per voice choice. A slightly slower
+   rate and a pitch centered on the natural range of each voice keep the
+   device's speech synthesis from sounding robotic: the old defaults
+   (rate 1, pitch 1.1) made every voice fast and shrill. Switching the
+   gender in the Voz tab saves these presets; the sliders still fine-tune
+   around them. */
+const VOICE_PRESETS: Record<VoiceGender, { rate: number; pitch: number }> = {
+  feminina: { rate: 0.95, pitch: 1 },
+  masculina: { rate: 0.92, pitch: 0.8 },
+};
+
+/* Audition line for each voice, spoken with that presenter's current
+   name (Nina and Theo by default; both names are editable in the Voz
+   tab and the sample follows whatever is saved). */
+function sampleFor(
+  gender: VoiceGender,
+  femaleName: string,
+  maleName: string,
+): string {
+  return gender === "masculina"
+    ? `Olá, pessoal! Eu sou ${maleName}, a voz masculina da live: natural, suave e em português do Brasil. Sejam bem-vindos!`
+    : `Oi! Eu sou ${femaleName}, sua apresentadora virtual. Que bom ter você aqui na live!`;
+}
+
+const FEMALE_VOICE_NAME =
+  /maria|luciana|francisca|helena|fernanda|joana|camila|vit[oó]ria|alice|manuella|female|feminina|mulher/i;
+const MALE_VOICE_NAME =
+  /daniel|felipe|ant[oô]nio|ricardo|jo[aã]o|male|masculin|homem/i;
+
+/* Picks the best installed pt voice for the chosen gender: a real
+   female/male voice in Portuguese when the device has one. When no male
+   pt voice exists, any pt voice that is not a known female one is
+   preferred, and the deeper pitch preset does the rest. */
+function pickVoiceForGender(
+  voices: SpeechSynthesisVoice[],
+  gender: VoiceGender,
+): SpeechSynthesisVoice | undefined {
   const pt = voices.filter((v) => v.lang.toLowerCase().startsWith("pt"));
   if (pt.length === 0) return undefined;
-  const female = pt.find((v) =>
-    /maria|luciana|francisca|female|feminina/i.test(v.name),
-  );
-  return female ?? pt[0];
+  if (gender === "masculina") {
+    return (
+      pt.find((v) => MALE_VOICE_NAME.test(v.name)) ??
+      pt.find((v) => !FEMALE_VOICE_NAME.test(v.name)) ??
+      pt[0]
+    );
+  }
+  return pt.find((v) => FEMALE_VOICE_NAME.test(v.name)) ?? pt[0];
+}
+
+/* Splits a line into short chunks at sentence ends (and at commas in very
+   long sentences). Speaking chunk by chunk with a small pause between
+   them is what makes the device's synthesis sound natural instead of a
+   flat robotic run-on: each chunk gets its own intonation, like a person
+   breathing between phrases. */
+function splitSpeechChunks(text: string): string[] {
+  const sentences =
+    text.match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) ?? [text];
+  const chunks: string[] = [];
+  let current = "";
+  const flush = () => {
+    const t = current.trim();
+    if (t) chunks.push(t);
+    current = "";
+  };
+  const add = (piece: string) => {
+    const next = current ? `${current} ${piece}` : piece;
+    if (next.length > 120 && current) flush();
+    current = current ? `${current} ${piece}` : piece;
+    if (current.length >= 100) flush();
+  };
+  for (const raw of sentences) {
+    const sentence = raw.trim();
+    if (!sentence) continue;
+    if (sentence.length > 120) {
+      for (const part of sentence.split(/(?<=[,;:])\s+/)) {
+        if (part.trim()) add(part.trim());
+      }
+    } else {
+      add(sentence);
+    }
+  }
+  flush();
+  return chunks.length > 0 ? chunks : [text];
 }
 
 const panel =
@@ -176,57 +254,124 @@ export function App() {
   const fallbackTimerRef = useRef<number | undefined>(undefined);
 
   /* ---------- speech ---------- */
+  const speechRunRef = useRef(0);
+
   const stopSpeech = useCallback(() => {
+    speechRunRef.current += 1;
     window.clearTimeout(fallbackTimerRef.current);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setSpeaking(false);
     setSpeechPaused(false);
   }, []);
 
-  const speak = useCallback((text: string, mood: Mood = "feliz") => {
-    const clean = text.trim();
-    if (!clean) return;
-    setCaption(clean);
-    setExpression(mood);
-    const synth: SpeechSynthesis | undefined =
-      "speechSynthesis" in window ? window.speechSynthesis : undefined;
-    if (!synth) {
+  /* Speaks a line naturally: the text is split into short phrase chunks
+     spoken one after another with a brief pause between them, using the
+     saved gender's voice and its smooth rate/pitch preset. An optional
+     gender override lets the Voz tab audition the female/male voice
+     before (or without) saving it as the panel's voice. */
+  const speak = useCallback(
+    (text: string, mood: Mood = "feliz", genderOverride?: VoiceGender) => {
+      const clean = text.trim();
+      if (!clean) return;
+      setCaption(clean);
+      setExpression(mood);
+      const synth: SpeechSynthesis | undefined =
+        "speechSynthesis" in window ? window.speechSynthesis : undefined;
+      if (!synth) {
+        setSpeaking(true);
+        window.clearTimeout(fallbackTimerRef.current);
+        fallbackTimerRef.current = window.setTimeout(
+          () => setSpeaking(false),
+          Math.min(12000, Math.max(1800, clean.length * 65)),
+        );
+        return;
+      }
+      const s = settingsRef.current;
+      const gender: VoiceGender =
+        genderOverride ?? s?.voiceGender ?? "feminina";
+      const preset = VOICE_PRESETS[gender];
+      /* With an explicit override, use that gender's preset exactly; with
+         the saved voice, blend the saved sliders around the preset so
+         fine-tuning still applies without leaving the natural range. */
+      const rate = genderOverride
+        ? preset.rate
+        : Math.min(1.05, Math.max(0.8, (s?.voiceRate ?? preset.rate) * 0.97));
+      const pitch = genderOverride
+        ? preset.pitch
+        : Math.min(
+            1.25,
+            Math.max(
+              0.6,
+              preset.pitch + ((s?.voicePitch ?? preset.pitch) - 1) * 0.5,
+            ),
+          );
+      const available = synth.getVoices();
+      const chosen =
+        (!genderOverride && s?.voiceName
+          ? available.find((v) => v.name === s.voiceName)
+          : undefined) ?? pickVoiceForGender(available, gender);
+
+      synth.cancel();
+      const runId = ++speechRunRef.current;
+      const chunks = splitSpeechChunks(clean);
+      let index = 0;
+      let pauseTimer: number | undefined;
+
+      const finish = () => {
+        if (speechRunRef.current !== runId) return;
+        window.clearTimeout(pauseTimer);
+        setSpeaking(false);
+        setSpeechPaused(false);
+      };
+
+      const speakNext = () => {
+        if (speechRunRef.current !== runId) return;
+        const chunk = chunks[index];
+        if (chunk === undefined) {
+          finish();
+          return;
+        }
+        const u = new SpeechSynthesisUtterance(chunk);
+        if (chosen) u.voice = chosen;
+        u.lang = chosen?.lang ?? "pt-BR";
+        u.rate = rate;
+        u.pitch = pitch;
+        u.onstart = () => {
+          if (speechRunRef.current !== runId) return;
+          setSpeaking(true);
+          setSpeechPaused(false);
+        };
+        u.onend = () => {
+          if (speechRunRef.current !== runId) return;
+          index += 1;
+          if (index >= chunks.length) {
+            finish();
+            return;
+          }
+          /* A short breath between phrases — the pause a person takes
+             between sentences is most of what removes the robotic feel. */
+          pauseTimer = window.setTimeout(speakNext, 140);
+        };
+        u.onerror = (event) => {
+          if (speechRunRef.current !== runId) return;
+          if (event.error === "interrupted" || event.error === "canceled") {
+            finish();
+            return;
+          }
+          index += 1;
+          if (index >= chunks.length) finish();
+          else speakNext();
+        };
+        utteranceRef.current = u;
+        synth.speak(u);
+      };
+
       setSpeaking(true);
-      window.clearTimeout(fallbackTimerRef.current);
-      fallbackTimerRef.current = window.setTimeout(
-        () => setSpeaking(false),
-        Math.min(12000, Math.max(1800, clean.length * 65)),
-      );
-      return;
-    }
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(clean);
-    const s = settingsRef.current;
-    const available = synth.getVoices();
-    const chosen =
-      (s?.voiceName
-        ? available.find((v) => v.name === s.voiceName)
-        : undefined) ?? pickPtFemale(available);
-    if (chosen) u.voice = chosen;
-    u.lang = chosen?.lang ?? "pt-BR";
-    u.rate = s?.voiceRate ?? 1;
-    u.pitch = s?.voicePitch ?? 1.1;
-    u.onstart = () => {
-      setSpeaking(true);
       setSpeechPaused(false);
-    };
-    u.onend = () => {
-      setSpeaking(false);
-      setSpeechPaused(false);
-    };
-    u.onerror = () => {
-      setSpeaking(false);
-      setSpeechPaused(false);
-    };
-    utteranceRef.current = u;
-    setSpeaking(true);
-    synth.speak(u);
-  }, []);
+      speakNext();
+    },
+    [],
+  );
 
   const pauseSpeech = useCallback(() => {
     if (!("speechSynthesis" in window)) return;
@@ -410,13 +555,61 @@ export function App() {
   /* ---------- voice form ---------- */
   const [rate, setRate] = useState(1);
   const [pitch, setPitch] = useState(1.1);
+  const [femaleName, setFemaleName] = useState("Nina");
+  const [maleName, setMaleName] = useState("Theo");
+  const [namesSaved, setNamesSaved] = useState(false);
+  const [namesError, setNamesError] = useState("");
   const voiceLoadedRef = useRef(false);
   useEffect(() => {
     if (settings && !voiceLoadedRef.current) {
       voiceLoadedRef.current = true;
       setRate(settings.voiceRate);
       setPitch(settings.voicePitch);
+      setFemaleName(settings.femaleVoiceName);
+      setMaleName(settings.maleVoiceName);
     }
+  }, [settings]);
+
+  const namesMut = useMutation({
+    mutationFn: async (patch: SavePatch) => api.saveSettings(patch),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["settings"] });
+      setNamesError("");
+      setNamesSaved(true);
+      window.setTimeout(() => setNamesSaved(false), 2500);
+    },
+    onError: () => {
+      setNamesSaved(false);
+      setNamesError("Não consegui salvar os nomes. Tente de novo.");
+    },
+  });
+
+  const submitNames = () => {
+    if (!femaleName.trim() || !maleName.trim()) {
+      setNamesError("Escreva o nome dos dois apresentadores.");
+      return;
+    }
+    setNamesError("");
+    namesMut.mutate({
+      femaleVoiceName: femaleName.trim(),
+      maleVoiceName: maleName.trim(),
+    });
+  };
+
+  /* When the voice gender changes (the Voz tab saves that gender's
+     natural rate/pitch preset), bring the sliders to the saved preset so
+     what the operator sees is what Nina will use. */
+  const lastGenderRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!settings) return;
+    if (
+      lastGenderRef.current !== undefined &&
+      lastGenderRef.current !== settings.voiceGender
+    ) {
+      setRate(settings.voiceRate);
+      setPitch(settings.voicePitch);
+    }
+    lastGenderRef.current = settings.voiceGender;
   }, [settings]);
 
   const [confirmClear, setConfirmClear] = useState(false);
@@ -1153,8 +1346,169 @@ export function App() {
               </h2>
               <div className="flex flex-col gap-4">
                 <div>
+                  <span className={labelCls} id="voz-nomes-label">
+                    Nomes dos apresentadores
+                  </span>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="voz-nome-feminina" className="mb-1 block text-sm font-semibold text-[var(--dim)]">
+                        Apresentadora (voz feminina)
+                      </label>
+                      <input
+                        id="voz-nome-feminina"
+                        {...FIELDS.saveSettings.femaleVoiceName}
+                        value={femaleName}
+                        onChange={(e) => setFemaleName(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="voz-nome-masculina" className="mb-1 block text-sm font-semibold text-[var(--dim)]">
+                        Apresentador (voz masculina)
+                      </label>
+                      <input
+                        id="voz-nome-masculina"
+                        {...FIELDS.saveSettings.maleVoiceName}
+                        value={maleName}
+                        onChange={(e) => setMaleName(e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={submitNames}
+                      disabled={namesMut.isPending}
+                      className="rounded-lg bg-[var(--accent)] px-4 py-2 font-bold text-[var(--on-accent)] disabled:opacity-50"
+                    >
+                      {namesMut.isPending ? "Salvando…" : "Salvar nomes"}
+                    </button>
+                    {namesSaved && (
+                      <span className="font-semibold text-emerald-400">
+                        Nomes salvos. Os cartões e os exemplos abaixo já usam
+                        os novos nomes.
+                      </span>
+                    )}
+                    {namesError && (
+                      <span className="font-semibold text-red-400">
+                        {namesError}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm text-[var(--dim)]">
+                    Troque quando quiser: a apresentadora começa como{" "}
+                    {settings.femaleVoiceName} e o apresentador como{" "}
+                    {settings.maleVoiceName}, e os nomes aparecem nos cartões
+                    de voz e nas frases de exemplo.
+                  </p>
+                </div>
+                <div>
+                  <span className={labelCls} id="voz-genero-label">
+                    Escolha a voz — natural e suave, em português do Brasil
+                  </span>
+                  <div
+                    role="group"
+                    aria-labelledby="voz-genero-label"
+                    className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                  >
+                    {(
+                      [
+                        {
+                          id: "feminina" as VoiceGender,
+                          title: `Voz feminina · ${settings.femaleVoiceName}`,
+                          useLabel: `Usar a voz feminina (${settings.femaleVoiceName})`,
+                          listenLabel: `Ouvir exemplo da voz feminina (${settings.femaleVoiceName})`,
+                          desc: `A voz de ${settings.femaleVoiceName}: natural, suave e acolhedora.`,
+                        },
+                        {
+                          id: "masculina" as VoiceGender,
+                          title: `Voz masculina · ${settings.maleVoiceName}`,
+                          useLabel: `Usar a voz masculina (${settings.maleVoiceName})`,
+                          listenLabel: `Ouvir exemplo da voz masculina (${settings.maleVoiceName})`,
+                          desc: `A voz de ${settings.maleVoiceName}: masculina, natural e suave, no mesmo estilo.`,
+                        },
+                      ]
+                    ).map((opt) => {
+                      const selected = settings.voiceGender === opt.id;
+                      return (
+                        <div
+                          key={opt.id}
+                          className={`rounded-lg border p-3 ${
+                            selected
+                              ? "border-[var(--accent)] bg-[var(--surface-2)] shadow-[0_0_16px_rgba(168,85,247,0.35)]"
+                              : "border-[var(--border)] bg-[var(--surface-2)]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={selected}
+                            aria-label={opt.useLabel}
+                            onClick={() =>
+                              saveMut.mutate({
+                                voiceGender: opt.id,
+                                voiceName: "",
+                                voiceRate: VOICE_PRESETS[opt.id].rate,
+                                voicePitch: VOICE_PRESETS[opt.id].pitch,
+                              })
+                            }
+                            className="flex w-full items-center gap-2 text-left"
+                          >
+                            <span
+                              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                                selected
+                                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                                  : "border-[var(--border)] text-transparent"
+                              }`}
+                            >
+                              <Check size={15} />
+                            </span>
+                            <span className="text-base font-bold">
+                              {opt.title}
+                            </span>
+                            {selected && (
+                              <span className="ml-auto text-xs font-bold uppercase tracking-wide text-[var(--accent-2)]">
+                                Em uso
+                              </span>
+                            )}
+                          </button>
+                          <p className="mt-1 text-sm text-[var(--dim)]">
+                            {opt.desc}
+                          </p>
+                          <button
+                            type="button"
+                            aria-label={opt.listenLabel}
+                            onClick={() =>
+                              speak(
+                                sampleFor(
+                                  opt.id,
+                                  settings.femaleVoiceName,
+                                  settings.maleVoiceName,
+                                ),
+                                "feliz",
+                                opt.id,
+                              )
+                            }
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 font-bold text-[var(--on-accent)]"
+                          >
+                            <Volume2 size={16} /> Ouvir esta voz
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-sm text-[var(--dim)]">
+                    Toque em “Ouvir esta voz” para escutar cada uma antes de
+                    escolher. A Nina agora fala em frases curtas, com pausas
+                    naturais entre elas e um ritmo mais calmo — é isso que
+                    tira o som robótico da voz do aparelho. A qualidade final
+                    depende das vozes em português instaladas no seu celular
+                    ou computador.
+                  </p>
+                </div>
+                <div>
                   <label htmlFor="voz-select" className={labelCls}>
-                    Voz (vozes instaladas neste aparelho)
+                    Voz específica do aparelho (opcional)
                   </label>
                   <select
                     id="voz-select"
@@ -1165,7 +1519,7 @@ export function App() {
                     className={inputCls}
                   >
                     <option value="">
-                      Automática — feminina em português
+                      Automática — segue a escolha feminina/masculina acima
                     </option>
                     {voiceOptions.map((v) => (
                       <option key={v.name + v.lang} value={v.name}>
@@ -1174,10 +1528,9 @@ export function App() {
                     ))}
                   </select>
                   <p className="mt-1 text-sm text-[var(--dim)]">
-                    A Nina fala com a síntese de voz do próprio aparelho. Se
-                    houver uma voz feminina em português instalada, ela é
-                    escolhida automaticamente; você também pode fixar uma voz
-                    na lista.
+                    Se preferir, fixe aqui uma voz instalada neste aparelho; a
+                    Nina passa a usar exatamente ela, com o mesmo ritmo
+                    natural e suave.
                   </p>
                 </div>
                 <div>
@@ -1219,7 +1572,7 @@ export function App() {
                         "feliz",
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 font-bold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 font-bold text-[var(--on-accent)]"
                   >
                     <Volume2 size={17} /> Testar a voz
                   </button>

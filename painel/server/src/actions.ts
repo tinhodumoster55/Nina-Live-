@@ -25,6 +25,9 @@ const settingsShape = z.object({
   greeting: z.string(),
   instructions: z.string(),
   voiceName: z.string(),
+  voiceGender: z.enum(["feminina", "masculina"]),
+  femaleVoiceName: z.string(),
+  maleVoiceName: z.string(),
   voiceRate: z.number(),
   voicePitch: z.number(),
   youtubeConnected: z.boolean(),
@@ -57,6 +60,9 @@ function toSettings(row: SettingsRow): z.infer<typeof settingsShape> {
     greeting: row.greeting,
     instructions: row.instructions,
     voiceName: row.voiceName,
+    voiceGender: row.voiceGender,
+    femaleVoiceName: row.femaleVoiceName,
+    maleVoiceName: row.maleVoiceName,
     voiceRate: row.voiceRate,
     voicePitch: row.voicePitch,
     youtubeConnected: row.youtubeConnected,
@@ -91,8 +97,11 @@ async function loadSettings(ctx: Ctx): Promise<SettingsRow> {
       greeting: DEFAULT_GREETING,
       instructions: "",
       voiceName: "",
-      voiceRate: 1,
-      voicePitch: 1.1,
+      voiceGender: "feminina",
+      femaleVoiceName: "Nina",
+      maleVoiceName: "Theo",
+      voiceRate: 0.95,
+      voicePitch: 1,
       youtubeConnected: false,
       instagramConnected: false,
       tiktokConnected: false,
@@ -221,6 +230,9 @@ export const Actions = {
       greeting: z.string().trim().max(300).optional(),
       instructions: z.string().trim().max(600).optional(),
       voiceName: z.string().max(200).optional(),
+      voiceGender: z.enum(["feminina", "masculina"]).optional(),
+      femaleVoiceName: z.string().trim().min(1).max(40).optional(),
+      maleVoiceName: z.string().trim().min(1).max(40).optional(),
       voiceRate: z.number().min(0.5).max(1.5).optional(),
       voicePitch: z.number().min(0.5).max(1.5).optional(),
       youtubeConnected: z.boolean().optional(),
@@ -242,6 +254,11 @@ export const Actions = {
       if (args.instructions !== undefined)
         patch.instructions = args.instructions;
       if (args.voiceName !== undefined) patch.voiceName = args.voiceName;
+      if (args.voiceGender !== undefined) patch.voiceGender = args.voiceGender;
+      if (args.femaleVoiceName !== undefined)
+        patch.femaleVoiceName = args.femaleVoiceName;
+      if (args.maleVoiceName !== undefined)
+        patch.maleVoiceName = args.maleVoiceName;
       if (args.voiceRate !== undefined) patch.voiceRate = args.voiceRate;
       if (args.voicePitch !== undefined) patch.voicePitch = args.voicePitch;
       if (args.youtubeConnected !== undefined)
